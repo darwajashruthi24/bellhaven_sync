@@ -1,0 +1,6 @@
+# crontab -e   (Linux/macOS host that also runs the review app, so they share data/bhsync.db)
+# m  h  dom mon dow  command
+17 5  *   *   *    cd /opt/bellhaven_sync && .venv/bin/python -m bhsync.pipeline >> data/pipeline.log 2>&1
+
+# Windows equivalent (Task Scheduler), run once from the project folder in cmd:
+# schtasks /Create /SC DAILY /ST 05:17 /TN "Bellhaven CRM sync" /TR "cmd /c cd /d %CD% && .venv\Scripts\python -m bhsync.pipeline >> data\pipeline.log 2>&1"

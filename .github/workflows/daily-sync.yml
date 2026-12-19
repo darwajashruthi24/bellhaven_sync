@@ -1,0 +1,41 @@
+# Daily: scrape the Bellhaven site, diff against the CRM and queue proposals.
+# The job never writes to the CRM; reviewers approve in the review app.
+name: bellhaven-daily-sync
+
+on:
+  schedule:
+    - cron: "17 10 * * *"   # 10:17 UTC = 05:17 ET, before the sales team starts
+  workflow_dispatch: {}
+
+concurrency:              # never two runs against the same queue at once
+  group: bellhaven-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write         # to commit the updated proposal DB back
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
+      - name: Run pipeline (read-only against CRM)
+        env:
+          BH_CRM_TOKEN: ${{ secrets.BH_CRM_TOKEN }}
+        run: python -m bhsync.pipeline
+      - name: Persist decision state
+        # The SQLite file is what makes re-runs idempotent, so it must survive between runs.
+        # In production this would be a shared Postgres table that the review app also uses.
+        run: |
+          git config user.name  "bellhaven-sync-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/bhsync.db
+          git diff --cached --quiet || git commit -m "sync: daily run $(date -u +%F)"
+          git push
